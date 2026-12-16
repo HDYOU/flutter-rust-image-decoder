@@ -1,0 +1,164 @@
+name: release
+# Builds the native decoder for every supported target, then publishes one
+# GitHub Release per version with the artifacts and the hashes that
+# `hook/build.dart` verifies.
+#
+#   gh workflow run release -f version=0.2.0
+#
+# The job order matters: `hashes` writes lib/src/hook/binary_hashes.dart with
+# the SHA-256 of everything built, commits it, and only then tags that commit.
+# A consumer pinned to the tag therefore carries the hashes of the very
+# artifacts in the tag's release, and never has to compile the crate.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, without the leading v (must match pubspec.yaml)"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.preset }}
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: android-arm
+            runs-on: ubuntu-latest
+            android: true
+          - preset: android-arm64
+            runs-on: ubuntu-latest
+            android: true
+          - preset: android-x64
+            runs-on: ubuntu-latest
+            android: true
+          - preset: linux-x64
+            runs-on: ubuntu-latest
+          - preset: linux-arm64
+            runs-on: ubuntu-latest
+          - preset: macos-arm64
+            runs-on: macos-14
+          - preset: macos-x64
+            runs-on: macos-14
+          - preset: ios-arm64
+            runs-on: macos-14
+          - preset: ios-simulator-arm64
+            runs-on: macos-14
+          - preset: ios-simulator-x64
+            runs-on: macos-14
+          - preset: windows-x64
+            runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.preset == 'android-arm' && 'armv7-linux-androideabi'
+            || matrix.preset == 'android-arm64' && 'aarch64-linux-android'
+            || matrix.preset == 'android-x64' && 'x86_64-linux-android'
+            || matrix.preset == 'linux-arm64' && 'aarch64-unknown-linux-gnu'
+            || matrix.preset == 'macos-x64' && 'x86_64-apple-darwin'
+            || matrix.preset == 'macos-arm64' && 'aarch64-apple-darwin'
+            || matrix.preset == 'ios-arm64' && 'aarch64-apple-ios'
+            || matrix.preset == 'ios-simulator-arm64' && 'aarch64-apple-ios-sim'
+            || matrix.preset == 'ios-simulator-x64' && 'x86_64-apple-ios'
+            || 'x86_64-unknown-linux-gnu' }}
+
+      - name: Android NDK
+        if: ${{ matrix.android }}
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r28c
+
+      - name: Linux arm64 cross linker
+        if: ${{ matrix.preset == 'linux-arm64' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Packages
+        run: flutter pub get
+
+      - name: Build
+        run: dart run tool/build_release_bins.dart ${{ matrix.preset }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.preset }}
+          path: build/release-bins/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # A token that can push, so the hashes commit and the tag land on the
+          # repository rather than on a throwaway checkout.
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Check the version matches pubspec.yaml
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version: \([0-9][0-9.]*\)$/\1/p' pubspec.yaml)
+          if [ "$version" != "${{ inputs.version }}" ]; then
+            echo "pubspec.yaml says $version, the run asked for ${{ inputs.version }}" >&2
+            exit 1
+          fi
+          ls -l artifacts
+
+      - name: Write the hashes
+        run: dart run tool/generate_hashes.dart artifacts "${{ inputs.version }}"
+
+      - name: Commit and tag
+        run: |
+          set -euo pipefail
+          git config user.name HDYOU
+          git config user.email 32186506+HDYOU@users.noreply.github.com
+          git add lib/src/hook/binary_hashes.dart
+          git commit -m "Release v${{ inputs.version }}: publish binary hashes"
+          git tag "v${{ inputs.version }}"
+          git push origin HEAD:"${GITHUB_REF_NAME}" --tags
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          name: v${{ inputs.version }}
+          files: artifacts/*
+          fail_on_unmatched_files: true
+          body: |
+            Prebuilt native libraries for flutter_rust_image_decoder
+            ${{ inputs.version }}.
+
+            `hook/build.dart` downloads the file for the target it is building
+            and verifies it against the SHA-256 committed in
+            `lib/src/hook/binary_hashes.dart`, so a consumer needs no Rust
+            toolchain.

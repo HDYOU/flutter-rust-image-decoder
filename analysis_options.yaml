@@ -1,0 +1,15 @@
+# The same bar the package had inside PureLive: the default analyzer plus the
+# lint set `flutter create` ships, and no per-rule exemptions.
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+  language:
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+
+linter:
+  rules:
+    lines_longer_than_80_chars: false

@@ -1,0 +1,27 @@
+name: flutter_rust_image_decoder
+description: Fast, decode-only image pipeline in Rust for Flutter — RGBA8 or ui.Image, prebuilt binaries downloaded and verified at build time.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+  flutter: ">=3.50.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Native Assets: `hook/build.dart` downloads the verified prebuilt library or
+  # compiles `rust/` and registers it as a code asset.
+  code_assets: ^2.2.0
+  crypto: ^3.0.6
+  hooks: ^2.2.0
+  ffi: ^2.1.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # Only for `benchmark/svg_benchmark.dart`, which measures this decoder
+  # against the stock Dart renderers. The package itself never imports them.
+  flutter_svg: ^2.6.0
+  vector_graphics: ^1.3.2

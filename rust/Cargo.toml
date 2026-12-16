@@ -1,0 +1,100 @@
+[package]
+name = "live_image_codec"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Decode-only image codec for PureLive: any format to RGBA8, parallel and SIMD friendly"
+license = "MIT"
+publish = false
+
+[lib]
+name = "live_image_codec"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+# Decoding only: every format `image` can read is on, its encoders are not
+# compiled in. Its `rayon` feature only reaches `imageops`, which this crate
+# does not call (resampling is `fast_image_resize`), so it is here so the
+# fallback path can grow parallel ops without another Cargo edit.
+image = { version = "0.25", default-features = false, features = [
+    "jpeg",
+    "png",
+    "gif",
+    "webp",
+    "bmp",
+    "ico",
+    "tiff",
+    "tga",
+    "dds",
+    "hdr",
+    "exr",
+    "pnm",
+    "qoi",
+    "ff",
+    # Makes `image`'s row-wise ops (`imageops` resize/blur, some
+    # `DynamicImage` bulk conversions) rayon-parallel. Nothing in this crate
+    # calls them today -- decoders are sequential, resampling is
+    # `fast_image_resize` -- so it changes no number, only availability.
+    "rayon",
+] }
+rayon = "1.10"
+# WebP: a pure-Rust decoder with portable SIMD that decodes straight into the
+# caller's buffer and can scale while decoding (upstream `image-webp` is 3x
+# slower and has no scaled decode).
+wpd = { git = "https://github.com/halidecx/wpd", rev = "32db2ea1759d2ebf05b6c38bc0d99d84b5876c17" }
+# JPEG: a pure-Rust port of libjpeg-turbo. It can run the IDCT at 1/2 … 1/8
+# size and decode into a caller buffer, which is what the cover path needs;
+# `zune-jpeg` (what `image` uses) only decodes full size.
+libjpeg-turbo-rs = { version = "0.10", default-features = false, features = ["std", "simd"] }
+# AVIF: `av1oxide` reimplements dav1d in stable Rust and carries its own HEIF
+# parsing, so AVIF needs no C dav1d. Decoding only: the `capi` feature (the
+# libdav1d C ABI) stays off.
+av1oxide = { version = "0.6", default-features = false, features = ["std"], optional = true }
+# SVG: `resvg` rasterises through `tiny-skia` (pure Rust, SIMD via AVX2/SSE4.1/
+# NEON) and, through `PixmapMut::from_bytes`, straight into the caller's
+# buffer. No font database and no text shaping: `<text>` is dropped, which is
+# cheaper than a system font scan on every cold decode.
+resvg = { version = "0.51", default-features = false, features = [
+    "svgz",
+    "raster-images",
+], optional = true }
+usvg = { version = "0.51", default-features = false, features = ["svgz"], optional = true }
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"], optional = true }
+fast_image_resize = { version = "6", default-features = false, features = ["std", "rayon", "only_u8x4"] }
+oxideav-bmp = { version = "0.1.8", default-features = false }
+# JPEG XL: a pure-Rust port of libjxl with runtime-dispatched SSE4.2/AVX2/AVX-512/
+# NEON and (with `threads`) rayon-parallel group decode. Decoding only: no
+# encoder, no C. Needs rustc 1.89 (edition 2024 upstream), hence the bump from
+# our previous 1.80 floor.
+zenjxl-decoder = { version = "0.4", default-features = false, features = [
+    "std",
+    "all-simd",
+    "threads",
+], optional = true }
+
+[features]
+# AVIF costs a few MB of `.so` and covers a format covers rarely use, so it is
+# switchable: `cargo build --release --no-default-features` drops it, and Dart
+# falls back to the engine decoder when a file it cannot read appears.
+default = ["avif", "jxl", "svg"]
+avif = ["dep:av1oxide"]
+jxl = ["dep:zenjxl-decoder"]
+svg = ["dep:resvg", "dep:usvg", "dep:tiny-skia"]
+
+[dev-dependencies]
+png = "0.18"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+[profile.bench]
+inherits = "release"
+debug = false
+
+[[bin]]
+name = "pli_bench"
+path = "src/bin/pli_bench.rs"
