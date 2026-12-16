@@ -45,17 +45,28 @@ void main(List<String> arguments) async {
     final localBuild = input.userDefines['local_build'] as bool? ?? false;
 
     if (!localBuild && hasPublishedBinary(artifact)) {
-      final file = await downloadBinary(
-        fileName: artifact,
-        cacheDir: Directory.fromUri(
-          input.outputDirectoryShared.resolve(
-            'flutter_rust_image_decoder/$binaryHashesVersion/',
+      // A published hash is a promise, not a guarantee: the release can be
+      // deleted, the network can be down, a mirror can serve garbage. Any of
+      // those must fall back to compiling, never fail the consumer's build
+      // (`flutter pub get` runs this hook too).
+      try {
+        final file = await downloadBinary(
+          fileName: artifact,
+          cacheDir: Directory.fromUri(
+            input.outputDirectoryShared.resolve(
+              'flutter_rust_image_decoder/$binaryHashesVersion/',
+            ),
           ),
-        ),
-      );
-      stderr.writeln('flutter_rust_image_decoder: using published $artifact');
-      _addCodeAsset(output, input, file);
-      return;
+        );
+        stderr.writeln('flutter_rust_image_decoder: using published $artifact');
+        _addCodeAsset(output, input, file);
+        return;
+      } on Object catch (error) {
+        stderr.writeln(
+          'flutter_rust_image_decoder: could not fetch $artifact '
+          '($error); compiling `rust/` instead',
+        );
+      }
     }
 
     final library = await _buildFromSource(
