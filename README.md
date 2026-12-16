@@ -102,6 +102,13 @@ dart run tool/build_release_bins.dart all       # everything this host can cross
 
 Output lands in `build/release-bins/` under the release asset names.
 
+The Linux and Android jobs run on `ubuntu-22.04`, not `ubuntu-latest`: the
+runner's glibc is the floor of the shipped library, and a newer runner produces
+one that will not load on older machines (`GLIBC_2.43 not found`). macOS and
+iOS are a separate job, off by default (`include_apple`) because not every
+account can allocate macOS runners; when they are skipped, `v<version>` simply
+carries `'PENDING'` for those targets and they compile from source.
+
 ## Tests
 
 ```bash
@@ -111,6 +118,13 @@ flutter test                                                     # needs one
 
 The decoding tests load the library from `LIVE_IMAGE_CODEC_LIB`, then the
 Native Assets asset, then `build/release-bins/`, then `rust/target/release/`.
+
+To check a published release the way a consumer experiences it — download,
+verify, load, decode — run:
+
+```bash
+flutter test --dart-define=RELEASE=0.1.0 test/release_download_test.dart
+```
 
 ## Verifying a packaged artifact
 

@@ -41,19 +41,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Pinned, not `ubuntu-latest`: a glibc from a newer runner makes the
+          # Linux library unloadable on anything older (`GLIBC_2.43 not found`),
+          # which is exactly the kind of failure a prebuilt artifact must not
+          # have. 22.04 keeps the floor at glibc 2.35.
           - preset: android-arm
-            runs-on: ubuntu-latest
+            runs-on: ubuntu-22.04
             android: true
           - preset: android-arm64
-            runs-on: ubuntu-latest
+            runs-on: ubuntu-22.04
             android: true
           - preset: android-x64
-            runs-on: ubuntu-latest
+            runs-on: ubuntu-22.04
             android: true
           - preset: linux-x64
-            runs-on: ubuntu-latest
+            runs-on: ubuntu-22.04
           - preset: linux-arm64
-            runs-on: ubuntu-latest
+            runs-on: ubuntu-22.04
           - preset: windows-x64
             runs-on: windows-latest
     steps:

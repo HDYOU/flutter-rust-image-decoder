@@ -10,7 +10,7 @@ import 'binary_hashes.dart';
 /// Where the artifacts live: one GitHub Release per version, tagged
 /// `v<version>`, each platform's file uploaded under its [binaryFileName].
 Uri binaryDownloadUri(String fileName) => Uri.parse(
-  'https://github.com/HDyou/flutter_rust_image_decoder/releases/download/'
+  'https://github.com/HDYOU/flutter-rust-image-decoder/releases/download/'
   '$binaryReleaseTag/$fileName',
 );
 
