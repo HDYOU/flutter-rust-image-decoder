@@ -16,6 +16,10 @@ on:
       version:
         description: "Version to publish, without the leading v (must match pubspec.yaml)"
         required: true
+      include_apple:
+        description: "Also build macOS and iOS (needs macOS runners this account can allocate)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -29,6 +33,11 @@ jobs:
     name: ${{ matrix.preset }}
     runs-on: ${{ matrix.runs-on }}
     timeout-minutes: 90
+    # The release is worth publishing even if one target cannot be built: that
+    # target keeps a `'PENDING'` hash and its consumers compile from source.
+    # Without this, one unavailable runner would suppress `publish` entirely.
+    continue-on-error: true
+    if: ${{ !matrix.apple || inputs.include_apple }}
     strategy:
       fail-fast: false
       matrix:
@@ -48,14 +57,19 @@ jobs:
             runs-on: ubuntu-latest
           - preset: macos-arm64
             runs-on: macos-14
+            apple: true
           - preset: macos-x64
             runs-on: macos-14
+            apple: true
           - preset: ios-arm64
             runs-on: macos-14
+            apple: true
           - preset: ios-simulator-arm64
             runs-on: macos-14
+            apple: true
           - preset: ios-simulator-x64
             runs-on: macos-14
+            apple: true
           - preset: windows-x64
             runs-on: windows-latest
     steps:
@@ -135,7 +149,11 @@ jobs:
           ls -l artifacts
 
       - name: Write the hashes
-        run: dart run tool/generate_hashes.dart artifacts "${{ inputs.version }}"
+        # A target whose runner was unavailable keeps `'PENDING'`, and the hook
+        # compiles it from source for consumers on that platform: a partial
+        # release beats no release, and it says so in the log.
+        run: |
+          dart run tool/generate_hashes.dart artifacts "${{ inputs.version }}" --allow-missing
 
       - name: Commit and tag
         run: |

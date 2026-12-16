@@ -57,6 +57,7 @@ TargetToolchain resolveToolchain({
   return switch (os) {
     'android' => _android(triple, architecture, androidApi),
     'ios' => _apple(triple, simulator: iosSimulator),
+    'linux' => _linux(triple, architecture),
     _ => TargetToolchain(triple: triple, environment: const <String, String>{}),
   };
 }
@@ -86,6 +87,59 @@ String? rustTriple({
     'ios' => iosSimulator ? '$arch-apple-ios-sim' : '$arch-apple-ios',
     _ => null,
   };
+}
+
+/// Linux is the one desktop target that is routinely cross-built (x64 CI
+/// machine → arm64 bundle), and the host `cc` cannot link it: Cargo would hand
+/// an AArch64 link to an x86 `cc` and get `--fix-cortex-a53-843419 is only
+/// supported on AArch64`. A cross `gcc` fixes it, and its absence is worth
+/// saying out loud before a two-minute build fails.
+TargetToolchain _linux(String triple, String architecture) {
+  final host = hostTriple() ?? '';
+  final hostArch = host.split('-').first;
+  // No `rustc` to ask, or the host is the target: nothing to configure.
+  if (hostArch.isEmpty || hostArch == architecture) {
+    return TargetToolchain(
+      triple: triple,
+      environment: const <String, String>{},
+    );
+  }
+  final linker = switch (architecture) {
+    'aarch64' => 'aarch64-linux-gnu-gcc',
+    'i686' => 'i686-linux-gnu-gcc',
+    _ => null,
+  };
+  if (linker == null) {
+    return TargetToolchain(
+      triple: triple,
+      environment: const <String, String>{},
+      problem: 'no cross linker known for $architecture Linux',
+    );
+  }
+  if (_which(linker) == null) {
+    return TargetToolchain(
+      triple: triple,
+      environment: const <String, String>{},
+      problem:
+          'need $linker to cross-build $architecture Linux '
+          '(apt-get install gcc-$architecture-linux-gnu)',
+    );
+  }
+  final key = triple.toUpperCase().replaceAll('-', '_');
+  return TargetToolchain(
+    triple: triple,
+    environment: <String, String>{'CARGO_TARGET_${key}_LINKER': linker},
+  );
+}
+
+/// The first [name] on `PATH`, if any.
+String? _which(String name) {
+  for (final entry in (Platform.environment['PATH'] ?? '').split(':')) {
+    if (entry.isEmpty) continue;
+    final candidate = File('$entry/$name');
+    if (candidate.existsSync()) return candidate.path;
+  }
+  return null;
 }
 
 TargetToolchain _android(String triple, String architecture, int api) {

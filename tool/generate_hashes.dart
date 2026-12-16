@@ -1,6 +1,11 @@
 // Rewrites `lib/src/hook/binary_hashes.dart` from a directory of artifacts.
 //
-//   dart run tool/generate_hashes.dart build/release-bins 0.1.0
+//   dart run tool/generate_hashes.dart build/release-bins 0.1.0 [--allow-missing]
+//
+// Without `--allow-missing` every one of the twelve targets has to be present;
+// that is what a release wants. With it, absent targets are written as
+// `'PENDING'`, so the hook compiles those from source instead of failing the
+// whole release because one runner could not build.
 //
 // The release workflow runs this after collecting every platform's binary and
 // commits the result *into the commit it tags*: consumers pinned to `v0.1.0`
@@ -14,12 +19,19 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_rust_image_decoder/src/hook/artifacts.dart';
 
 Future<void> main(List<String> arguments) async {
-  if (arguments.length != 2) {
-    stderr.writeln('usage: dart run tool/generate_hashes.dart <dir> <version>');
+  final flags = arguments.where((argument) => argument.startsWith('--'));
+  final positional = arguments
+      .where((argument) => !argument.startsWith('--'))
+      .toList();
+  final allowMissing = flags.contains('--allow-missing');
+  if (positional.length != 2) {
+    stderr.writeln(
+      'usage: dart run tool/generate_hashes.dart <dir> <version> [--allow-missing]',
+    );
     exit(64);
   }
-  final root = Directory(arguments[0]);
-  final version = arguments[1];
+  final root = Directory(positional[0]);
+  final version = positional[1];
   if (!root.existsSync()) {
     stderr.writeln('no such directory: ${root.path}');
     exit(1);
@@ -49,9 +61,12 @@ Future<void> main(List<String> arguments) async {
       binaryFileName(preset.$1, preset.$2, simulator: preset.$3),
   ];
   final missing = expected.where((name) => !files.containsKey(name)).toList();
-  if (missing.isNotEmpty) {
+  if (missing.isNotEmpty && !allowMissing) {
     stderr.writeln('missing artifacts: ${missing.join(', ')}');
     exit(1);
+  }
+  for (final name in missing) {
+    stderr.writeln('missing (will be PENDING): $name');
   }
 
   final buffer = StringBuffer()
@@ -82,7 +97,10 @@ Future<void> main(List<String> arguments) async {
     ..writeln('/// Release asset name → SHA-256, or `\'PENDING\'`.')
     ..writeln('const Map<String, String> binaryHashes = <String, String>{');
   for (final name in expected) {
-    final hash = sha256.convert(await files[name]!.readAsBytes()).toString();
+    final file = files[name];
+    final hash = file == null
+        ? 'PENDING'
+        : sha256.convert(await file.readAsBytes()).toString();
     buffer.writeln("  '$name': '$hash',");
   }
   buffer.writeln('};');

@@ -94,6 +94,35 @@ void main() {
       }
     });
 
+    test(
+      'a cross Linux target gets a cross linker, or says which to install',
+      () {
+        final toolchain = resolveToolchain(
+          os: 'linux',
+          architecture: 'aarch64',
+        );
+        final host = hostTriple();
+        if (host != null && host.startsWith('aarch64')) {
+          expect(
+            toolchain.environment,
+            isEmpty,
+            reason: 'native, no cross link',
+          );
+          return;
+        }
+        const key = 'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER';
+        if (toolchain.isUsable) {
+          expect(toolchain.environment[key], 'aarch64-linux-gnu-gcc');
+        } else {
+          expect(
+            toolchain.problem,
+            contains('gcc-aarch64-linux-gnu'),
+            reason: 'a failed two-minute build is worse than a one-line hint',
+          );
+        }
+      },
+    );
+
     test('an Android toolchain points Cargo at NDK clang, not the host cc', () {
       final ndk = findAndroidNdk();
       if (ndk == null) {
