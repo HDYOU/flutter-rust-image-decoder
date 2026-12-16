@@ -14,16 +14,22 @@ const String binaryReleaseTag = 'v0.1.0';
 
 /// Release asset name → SHA-256, or `'PENDING'`.
 const Map<String, String> binaryHashes = <String, String>{
-  'librust-image-decoder-android-arm.so': 'f67f2ab0266f97d695bfbe2c96a2edf540cdb195fa5c24ecd225b4ad2a973ac8',
-  'librust-image-decoder-android-arm64.so': '1981e23b62091a08ce9d049b43a709b0a1c7e61c78a765d9aa10df3fdd36fb85',
-  'librust-image-decoder-android-x64.so': 'f286bdcbecd6d674c378a7bda1711d7791c8f4b9a9b874aaf959359d43bae1a1',
+  'librust-image-decoder-android-arm.so':
+      'f67f2ab0266f97d695bfbe2c96a2edf540cdb195fa5c24ecd225b4ad2a973ac8',
+  'librust-image-decoder-android-arm64.so':
+      '1981e23b62091a08ce9d049b43a709b0a1c7e61c78a765d9aa10df3fdd36fb85',
+  'librust-image-decoder-android-x64.so':
+      'f286bdcbecd6d674c378a7bda1711d7791c8f4b9a9b874aaf959359d43bae1a1',
   'librust-image-decoder-ios-arm64.dylib': 'PENDING',
   'librust-image-decoder-ios-simulator-arm64.dylib': 'PENDING',
   'librust-image-decoder-ios-simulator-x64.dylib': 'PENDING',
-  'librust-image-decoder-linux-arm64.so': '68f45cd32f52f5e53c6a385679db63f29e3fabe5e91cacb2e51142f39fde9d41',
-  'librust-image-decoder-linux-x64.so': '8c812cc375bd1c4300a2c11c13694acfde7405bb22567288b43dd178cb9bbbc7',
+  'librust-image-decoder-linux-arm64.so':
+      '68f45cd32f52f5e53c6a385679db63f29e3fabe5e91cacb2e51142f39fde9d41',
+  'librust-image-decoder-linux-x64.so':
+      '8c812cc375bd1c4300a2c11c13694acfde7405bb22567288b43dd178cb9bbbc7',
   'librust-image-decoder-macos-arm64.dylib': 'PENDING',
   'librust-image-decoder-macos-x64.dylib': 'PENDING',
   'rust-image-decoder-windows-arm64.dll': 'PENDING',
-  'rust-image-decoder-windows-x64.dll': '8a0e797f36f4f6431e4e2baba4b46166030b6ef8e8aa5551707f3ab8a49c6e77',
+  'rust-image-decoder-windows-x64.dll':
+      '8a0e797f36f4f6431e4e2baba4b46166030b6ef8e8aa5551707f3ab8a49c6e77',
 };

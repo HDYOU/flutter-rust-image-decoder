@@ -95,10 +95,11 @@ String? rustTriple({
 /// supported on AArch64`. A cross `gcc` fixes it, and its absence is worth
 /// saying out loud before a two-minute build fails.
 TargetToolchain _linux(String triple, String architecture) {
-  final host = hostTriple() ?? '';
-  final hostArch = host.split('-').first;
-  // No `rustc` to ask, or the host is the target: nothing to configure.
-  if (hostArch.isEmpty || hostArch == architecture) {
+  // `Platform.version` ends in the host's own target (`... on "linux_x64"`),
+  // which is available even where `rustc` is not.
+  final hostArch = _hostArchFromVersion();
+  // Native build, or a host this code cannot read: nothing to configure.
+  if (hostArch == null || hostArch == architecture) {
     return TargetToolchain(
       triple: triple,
       environment: const <String, String>{},
@@ -130,6 +131,17 @@ TargetToolchain _linux(String triple, String architecture) {
     triple: triple,
     environment: <String, String>{'CARGO_TARGET_${key}_LINKER': linker},
   );
+}
+
+/// `x86_64` / `aarch64` / `i686`, read off the running Dart VM.
+String? _hostArchFromVersion() {
+  final version = Platform.version.toLowerCase();
+  if (version.contains('arm64') || version.contains('aarch64')) {
+    return 'aarch64';
+  }
+  if (version.contains('ia32') || version.contains('i686')) return 'i686';
+  if (version.contains('x64') || version.contains('x86_64')) return 'x86_64';
+  return null;
 }
 
 /// The first [name] on `PATH`, if any.

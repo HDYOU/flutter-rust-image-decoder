@@ -83,8 +83,8 @@ void main() {
       expect(
         uri.pathSegments,
         containsAllInOrder(<String>[
-          'HDyou',
-          'flutter_rust_image_decoder',
+          'HDYOU',
+          'flutter-rust-image-decoder',
           'releases',
           'download',
           binaryReleaseTag,
