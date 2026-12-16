@@ -37,7 +37,6 @@ jobs:
     # target keeps a `'PENDING'` hash and its consumers compile from source.
     # Without this, one unavailable runner would suppress `publish` entirely.
     continue-on-error: true
-    if: ${{ !matrix.apple || inputs.include_apple }}
     strategy:
       fail-fast: false
       matrix:
@@ -55,21 +54,6 @@ jobs:
             runs-on: ubuntu-latest
           - preset: linux-arm64
             runs-on: ubuntu-latest
-          - preset: macos-arm64
-            runs-on: macos-14
-            apple: true
-          - preset: macos-x64
-            runs-on: macos-14
-            apple: true
-          - preset: ios-arm64
-            runs-on: macos-14
-            apple: true
-          - preset: ios-simulator-arm64
-            runs-on: macos-14
-            apple: true
-          - preset: ios-simulator-x64
-            runs-on: macos-14
-            apple: true
           - preset: windows-x64
             runs-on: windows-latest
     steps:
@@ -118,8 +102,51 @@ jobs:
           path: build/release-bins/*
           if-no-files-found: error
 
+  build_apple:
+    name: ${{ matrix.preset }}
+    # macOS runners are not available to every account: asking for one gets the
+    # job cancelled one second later with no runner assigned. Off by default so
+    # a release still publishes the targets that can be built here.
+    if: ${{ inputs.include_apple }}
+    runs-on: macos-14
+    timeout-minutes: 90
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [macos-arm64, macos-x64, ios-arm64, ios-simulator-arm64, ios-simulator-x64]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.preset == 'macos-arm64' && 'aarch64-apple-darwin'
+            || matrix.preset == 'macos-x64' && 'x86_64-apple-darwin'
+            || matrix.preset == 'ios-arm64' && 'aarch64-apple-ios'
+            || matrix.preset == 'ios-simulator-arm64' && 'aarch64-apple-ios-sim'
+            || 'x86_64-apple-ios' }}
+
+      - name: Packages
+        run: flutter pub get
+
+      - name: Build
+        run: dart run tool/build_release_bins.dart ${{ matrix.preset }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.preset }}
+          path: build/release-bins/*
+          if-no-files-found: error
+
   publish:
-    needs: build
+    needs: [build, build_apple]
+    if: ${{ always() && !cancelled() && needs.build.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
